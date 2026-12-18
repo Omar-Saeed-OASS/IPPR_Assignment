@@ -1,7 +1,7 @@
-"""Local paths for the kidney dataset and the three processing stages."""
+"""Read a single slice or stream the existing split from a folder or ZIP."""
 
+from io import BytesIO
 from pathlib import Path
-from shutil import make_archive
 from zipfile import ZipFile
 
 import numpy as np
@@ -9,74 +9,96 @@ from PIL import Image
 
 
 ROOT = Path(__file__).resolve().parent
-OUTPUTS = ROOT / "outputs"
 SPLITS = ("Training", "Testing")
 
 
-def load_folder(name, scratch):
-    """Use an existing folder or unpack one named archive for this run."""
-    folders = [ROOT / "data", ROOT]
-    if name != "Kidney_Dataset":
-        folders.insert(0, OUTPUTS)
-    for base in folders:
-        folder = base / name
-        if folder.is_dir():
-            return folder
-        path = base / (name + ".zip")
-        if not path.is_file():
-            copies = list(base.glob(name + "(*).zip"))
-            if len(copies) > 1:
-                raise ValueError(f"Rename the intended {name} archive to {path}")
-            if not copies:
-                continue
-            path = copies[0]
-        with ZipFile(path) as archive:
-            members = [f for f in archive.namelist() if f.startswith(name + "/")]
-            if not members:
-                raise ValueError(f"{path.name} should contain {name}/")
-            archive.extractall(scratch, members=members)
-        return Path(scratch) / name
-    if name == "Kidney_Dataset":
-        raise FileNotFoundError(f"Place Kidney_Dataset.zip in {ROOT / 'data'}")
-    raise FileNotFoundError(f"Run {name.split('_')[0].lower()}.py first or put {name}.zip in data/")
-
-
-def read_png(path):
-    with Image.open(path) as image:
-        array = np.array(image)
-    if array.ndim != 2:
-        raise ValueError(f"Expected a grayscale PNG at {path}")
+def read_slice(source):
+    """Read a 2D array or grayscale image, preserving the stored intensities."""
+    if isinstance(source, (str, Path, BytesIO)):
+        with Image.open(source) as im:
+            source = np.array(im)
+    array = np.asarray(source)
+    if array.ndim != 2 or not array.size or array.dtype.kind not in "buif":
+        raise ValueError("Expected one non-empty 2D grayscale slice.")
+    if not np.isfinite(array).all():
+        raise ValueError("Image values must be finite.")
     return array
 
 
-def write_png(path, image):
-    Image.fromarray(image).save(path)
+def binary_mask(source, shape):
+    mask = read_slice(source)
+    if mask.shape != shape:
+        raise ValueError(f"Expected a mask of shape {shape}, received {mask.shape}.")
+    if not np.isin(mask, (0, 1, 255)).all():
+        raise ValueError("Expected a binary mask (0/1 or 0/255).")
+    return mask != 0
 
 
-def get_cases(dataset, *required):
-    """Match files by case ID and retain the project's original split."""
-    cases = {}
-    for split, expected in zip(SPLITS, (35, 15)):
-        images = sorted((dataset / split / "Images").glob("*.png"))
-        names = {p.name for p in images}
-        if len(names) != expected:
-            raise ValueError(f"Expected {expected} images in {split}, found {len(names)}")
-        for root, kind in [(dataset, "Masks"), *required]:
-            folder = root / split / kind
-            if names != {p.name for p in folder.glob("*.png")}:
-                raise ValueError(f"Case IDs do not match the images in {folder}")
-        cases[split] = images
-        print(split, len(images))
-    if {p.name for p in cases["Training"]} & {p.name for p in cases["Testing"]}:
-        raise ValueError("Training and testing have overlapping case IDs.")
-    return cases
+def kidney_reference(mask):
+    """KiTS 1 denotes kidney. A binary 0/255 kidney mask is also accepted."""
+    if np.isin(mask, (0, 255)).all():
+        return mask != 0
+    if not np.isin(mask, (0, 1, 2, 3)).all():
+        raise ValueError("Expected KiTS labels 0, 1, 2, 3 or a binary kidney mask.")
+    return mask == 1
 
 
-def export_results(work):
-    """Write a completed archive without deleting previous results on failure."""
-    OUTPUTS.mkdir(exist_ok=True)
-    output = OUTPUTS / (work.name + ".zip")
-    temp = work.parent / output.name
-    make_archive(str(temp.with_suffix("")), "zip", work.parent, work.name)
-    temp.replace(output)
-    print("Saved", output)
+def dataset_path(path=None):
+    if path is not None:
+        path = Path(path)
+        if path.exists():
+            return path
+        raise FileNotFoundError(path)
+    for parent in (ROOT / "data", ROOT):
+        for name in ("Kidney_Dataset", "Kidney_Dataset.zip"):
+            if (parent / name).exists():
+                return parent / name
+    raise FileNotFoundError(f"Place Kidney_Dataset.zip in {ROOT / 'data'} or pass --dataset.")
+
+
+def iter_cases(dataset=None, *, split=None, case_id=None):
+    """Yield (split, case_id, raw_ct, original_mask) without extracting any archive."""
+    path = dataset_path(dataset)
+    if split is not None and split not in SPLITS:
+        raise ValueError(f"Unknown split {split!r}. Expected one of {SPLITS}.")
+    splits = (split,) if split else SPLITS
+    archive = ZipFile(path) if path.is_file() else None
+    try:
+        if archive:
+            entries = set(archive.namelist())
+            prefix = "Kidney_Dataset/" if any(n.startswith("Kidney_Dataset/") for n in entries) else ""
+
+            def names(part):
+                base = prefix + part + "/Images/"
+                return sorted(n[len(base):] for n in entries if n.startswith(base)
+                              and n.endswith(".png") and "/" not in n[len(base):])
+
+            def load(name):
+                if prefix + name not in entries:
+                    raise FileNotFoundError(f"Missing {name} inside {path.name}.")
+                return read_slice(BytesIO(archive.read(prefix + name)))
+        else:
+            root = path / "Kidney_Dataset" if (path / "Kidney_Dataset").is_dir() else path
+
+            def names(part):
+                return sorted(p.name for p in (root / part / "Images").glob("*.png"))
+
+            def load(name):
+                return read_slice(root / name)
+
+        found = set()
+        for part in splits:
+            for filename in names(part):
+                stem = Path(filename).stem
+                if case_id is not None and stem != case_id:
+                    continue
+                if stem in found:
+                    raise ValueError(f"Repeated patient ID across splits: {stem}")
+                found.add(stem)
+                yield (part, stem, load(f"{part}/Images/{filename}"),
+                       load(f"{part}/Masks/{filename}"))
+        if not found:
+            raise FileNotFoundError(f"No matching case {case_id or ''} in {path}.")
+    finally:
+        if archive is not None:
+            archive.close()

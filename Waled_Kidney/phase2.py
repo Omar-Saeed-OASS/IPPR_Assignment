@@ -1,19 +1,8 @@
-"""Phase 2. Segment the kidneys using automatic ROIs. Select the method on training Dice."""
-
-import shutil
-from pathlib import Path
-from tempfile import TemporaryDirectory
+"""Phase 2. Segment both kidneys from the enhanced slice alone."""
 
 import cv2
-import matplotlib
 import numpy as np
-import pandas as pd
 from scipy.ndimage import binary_fill_holes
-
-from kidney_io import OUTPUTS, SPLITS, export_results, get_cases, load_folder, read_png, write_png
-
-matplotlib.use("Agg")
-import matplotlib.pyplot as plt
 
 
 def anchor(im):
@@ -36,7 +25,9 @@ def new_rois(im):
         cx, cy = sx + side*.185*w, sy - .035*h
         dist = ((X-cx)/(.12*w))**2 + ((Y-cy)/(.13*h))**2
         roi = (dist<2.6) & ((X-sx)*side>.07*w) & (Y>.32*h) & (Y<.83*h)
-        out.append((roi, np.exp(-dist/2)))
+        # A blank slice can put the landmark outside both valid search areas.
+        if roi.any():
+            out.append((roi, np.exp(-dist/2)))
     return out
 
 
@@ -198,99 +189,21 @@ def evaluate(pred, gt):
     return dice, iou
 
 
-def overlay(im, pred, gt):
-    color = cv2.cvtColor(im, cv2.COLOR_GRAY2RGB)
-    for mask, rgb in [(gt, (0, 255, 0)), (pred, (255, 0, 0))]:
-        contours, _ = cv2.findContours(mask.astype(np.uint8), cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
-        cv2.drawContours(color, contours, -1, rgb, 1)
-    return color
+def segment(image, method="adaptive"):
+    """Adaptive thresholding won on training Dice. Keep the method fixed on test data."""
+    methods = {"adaptive": adaptive, "region_growing": grow}
+    if method not in methods:
+        raise ValueError(f"Unknown method {method!r}. Choose from {list(methods)}.")
+    if image.min() == image.max():
+        return np.zeros_like(image, dtype=bool)
+    return methods[method](image, new_rois(image))
 
 
-def save_comparison(split, path, im, gt, predictions, phase1, work):
-    original = read_png(phase1 / split / 'normalized' / path.name)
-    panels = [(im, 'Anisotropic Diffusion'),
-              (predictions['adaptive'], 'Adaptive Local Thresholding'),
-              (predictions['region_growing'], 'Seeded Region Growing'),
-              (gt, 'Ground Truth: Kidney Label 1'),
-              (overlay(original, predictions['adaptive'], gt), 'Adaptive Thresholding Overlay'),
-              (overlay(original, predictions['region_growing'], gt), 'Region Growing Overlay')]
-    fig, axes = plt.subplots(2, 3, figsize=(12, 8))
-    for ax, (panel, title) in zip(axes.flat, panels):
-        ax.imshow(panel, cmap='gray', vmin=0, vmax=1 if panel.dtype == bool else 255)
-        ax.set_title(title)
-        ax.axis('off')
-    fig.suptitle(path.stem + ' | Red: prediction, Green: ground truth')
-    fig.tight_layout()
-    fig.savefig(work / split / 'comparisons' / path.name, dpi=100)
-    plt.close(fig)
-
-
-def process_cases(split, cases, dataset, phase1, work):
-    records = []
-    for path in cases[split]:
-        im = read_png(phase1 / split / 'final' / path.name)
-        if im.dtype != np.uint8:
-            raise ValueError(f"Expected an 8-bit image for {path.name}")
-        rois = new_rois(im)
-        predictions = {'adaptive': adaptive(im, rois), 'region_growing': grow(im, rois)}
-        gt = read_png(dataset / split / 'Masks' / path.name) == 1  # Ground truth is used only for evaluation.
-        for method, pred in predictions.items():
-            dice, iou = evaluate(pred, gt)
-            records.append(dict(case_id=path.stem, split=split, method=method, Dice=dice, IoU=iou))
-            write_png(work / split / method / path.name, pred.astype(np.uint8)*255)
-        save_comparison(split, path, im, gt, predictions, phase1, work)
-    return pd.DataFrame(records)
-
-
-def main():
-    OUTPUTS.mkdir(exist_ok=True)
-    with TemporaryDirectory(dir=OUTPUTS) as scratch:
-        cv2.setNumThreads(1)
-        dataset = load_folder("Kidney_Dataset", scratch)
-        phase1 = load_folder("Phase1_Results", scratch)
-        if (phase1 / "chosen_method.txt").read_text().strip().lower() != "anisotropic diffusion":
-            raise ValueError("Expected the anisotropic diffusion output from Phase 1.")
-        cases = get_cases(dataset, (phase1, "final"), (phase1, "normalized"))
-        work = Path(scratch) / "Phase2_Results"
-        for split in SPLITS:
-            for folder in ['adaptive', 'region_growing', 'final', 'comparisons']:
-                (work / split / folder).mkdir(parents=True, exist_ok=True)
-
-        train_metrics = process_cases('Training', cases, dataset, phase1, work)
-        train_summary = train_metrics.groupby('method')[['Dice', 'IoU']].mean()
-        print(train_summary.round(4))
-        chosen_method = train_summary.Dice.idxmax()
-        print('Selected using Training Dice:', chosen_method)
-
-        test_metrics = process_cases('Testing', cases, dataset, phase1, work)
-        metrics = pd.concat([train_metrics, test_metrics], ignore_index=True)
-        for split in SPLITS:
-            for path in cases[split]:
-                shutil.copyfile(work / split / chosen_method / path.name,
-                                work / split / 'final' / path.name)
-        print('Processed:', sum(len(paths) for paths in cases.values()))
-
-        summary = metrics.groupby(['split', 'method'])[['Dice', 'IoU']].mean()
-        print(summary.round(4))
-        print('Overall results:')
-        print(metrics.groupby('method')[['Dice', 'IoU']].mean().round(4))
-        summary.unstack('method')['Dice'].plot(kind='bar', ylim=(0,1), rot=0, figsize=(8,4))
-        plt.ylabel('Mean Dice')
-        plt.axhline(.75, color='gray', linestyle='--')
-        plt.tight_layout()
-        plt.savefig(work / "mean_dice.png", dpi=120)
-        plt.close()
-
-        metrics.to_csv(work / 'metrics_all_cases.csv', index=False)
-        summary.to_csv(work / 'metrics_summary.csv')
-        (work / 'chosen_method.txt').write_text(chosen_method)
-        (work / 'parameters.txt').write_text(
-            f'Adaptive blocks: {BLOCK_SIZES}\nOffsets: {LOCAL_OFFSETS}\nFloors: {MIN_INTENSITIES}\n'
-            f'Region growing floors: {GROW_FLOORS}\nLower tolerance: {LOWER_TOLERANCE}\nUpper tolerance: {UPPER_TOLERANCE}\n'
-            f'Adaptive weights: {ADAPTIVE_WEIGHTS.tolist()}\nRegion growing weights: {GROW_WEIGHTS.tolist()}\n')
-
-        export_results(work)
-
-
-if __name__ == "__main__":
-    main()
+def compare_methods(image, kidney_reference):
+    """Evaluate both strategies without selecting a winner per patient."""
+    results = {}
+    for method in ("adaptive", "region_growing"):
+        pred = segment(image, method)
+        dice, iou = evaluate(pred, kidney_reference)
+        results[method] = {"mask": pred, "dice": float(dice), "iou": float(iou)}
+    return results
