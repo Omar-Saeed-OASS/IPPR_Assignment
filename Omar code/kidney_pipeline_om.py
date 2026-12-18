@@ -29,19 +29,43 @@ FEATURE_COLUMNS = [
 CSV_COLUMNS = ["case_id", "label"] + FEATURE_COLUMNS
 
 
+# --- Intensity Normalisation (Phase 1, step 1) ---
+BODY_CLIP_PERCENTILES = (2.0, 98.0)
+
+
+def body_percentile_normalize(raw, percentiles=BODY_CLIP_PERCENTILES):
+    """HU-free body-masked normalisation: Otsu air/body separation, clip body pixels at P2-P98,
+    scale linearly to 0-255 uint8. Used for 16-bit slices (e.g. the shared test set from reading.py)."""
+    f = raw.astype(np.float64)
+    valid = f > f.min()                      # ignore padding outside the scan field
+    if not valid.any():
+        return np.zeros(f.shape, np.uint8)
+    scaled = cv2.normalize(f, None, 0, 255, cv2.NORM_MINMAX).astype(np.uint8)
+    otsu_t, _ = cv2.threshold(scaled[valid], 0, 255, cv2.THRESH_BINARY + cv2.THRESH_OTSU)
+    tissue = ((scaled > otsu_t) & valid).astype(np.uint8)
+    count, labels, stats, _ = cv2.connectedComponentsWithStats(tissue, connectivity=8)
+    body = valid if count <= 1 else labels == 1 + int(np.argmax(stats[1:, cv2.CC_STAT_AREA]))
+    lo, hi = np.percentile(f[body], percentiles)
+    out = (np.clip(f, lo, hi) - lo) / max(hi - lo, 1e-9) * 255.0
+    return np.round(out).astype(np.uint8)
+
+
 # --- Input Guard ---
 def load_uint8_ct(image):
-    """Accept a file path or uint8 grayscale/BGR array and return a 2D uint8 copy."""
+    """Accept a file path or a grayscale/BGR array and return a 2D uint8 copy.
+    8-bit input is used as is; 16-bit / float slices are body-percentile normalised first."""
     if isinstance(image, (str, Path)):
-        img = cv2.imread(str(image), cv2.IMREAD_GRAYSCALE)
+        img = cv2.imread(str(image), cv2.IMREAD_UNCHANGED)
         if img is None:
             raise FileNotFoundError(f"Could not read image: {image}")
-        return img
+        image = img
 
     if not isinstance(image, np.ndarray) or image.size == 0:
-        raise ValueError("Input must be a non-empty uint8 NumPy array or file path.")
+        raise ValueError("Input must be a non-empty NumPy array or file path.")
     if image.dtype != np.uint8:
-        raise TypeError(f"Expected uint8 image (0-255), got {image.dtype}.")
+        if image.ndim != 2:
+            raise TypeError(f"Expected a 2D grayscale slice for dtype {image.dtype}.")
+        return body_percentile_normalize(image)
 
     if image.ndim == 3:
         return cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)

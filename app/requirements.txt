@@ -1,0 +1,2 @@
+# Same list as the repository root requirements.txt
+-r ../requirements.txt

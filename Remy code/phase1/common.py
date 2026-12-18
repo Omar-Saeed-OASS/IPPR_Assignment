@@ -7,7 +7,7 @@ Run the sections in order from the project folder (each one reads the previous s
     python phase1/s3_contrast_enhancement.py   3. Contrast enhancement: HE vs CLAHE
     python phase1/s4_frequency_domain.py       4. Frequency domain: 2D-DFT + Ideal LPF + Gaussian HPF
     python phase1/s5_validation.py             5. Validation: PSNR & CNR
-or all at once:  python phase1/run_phase1.py   (add --split test --cases 80-91 for test images)
+or all at once:  python phase1/run_phase1.py   (add --split test --cases 440-449 for test images)
 """
 
 import argparse
@@ -30,7 +30,7 @@ sys.stdout.reconfigure(encoding="utf-8")
 ROOT = Path(__file__).resolve().parent.parent
 INPUT_DIR = ROOT / "extracted_2d_slices_new"          # produced by reading.py
 OUTPUT_ROOT = ROOT / "phase1_output"
-DEFAULT_CASES = {"train": "400-439", "test": "80-91"}   # KiTS23 has no cases 300-399
+DEFAULT_CASES = {"train": "400-439", "test": "440-449"}   # KiTS23 has no cases 300-399
 
 S1, S2, S3, S4, S5 = ("s1_normalization", "s2_spatial_filtering", "s3_contrast_enhancement",
                       "s4_frequency_domain", "s5_validation")

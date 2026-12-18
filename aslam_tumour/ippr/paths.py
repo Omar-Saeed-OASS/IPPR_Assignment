@@ -12,9 +12,11 @@ folder the scripts are run from:  python -m scripts.<name>
 """
 from pathlib import Path
 
-OUTPUTS = Path("outputs_tumour_run8")           # the main run (Run 8, tumour target); every script defaults here
-DATASET = Path("..") / "kits23" / "dataset"     # KiTS23 clone, next to the project folder
-CASES_SPLIT = Path("splits") / "history" / "cases_split.csv"   # the 57 cases from 500-588 (history)
+# Anchored to the project folder (aslam_tumour/), so scripts and notebooks work from any working directory.
+ROOT = Path(__file__).resolve().parent.parent
+OUTPUTS = ROOT / "outputs_tumour_run8"           # the main run (Run 8, tumour target); every script defaults here
+DATASET = ROOT.parent / "kits23" / "dataset"     # KiTS23 clone, next to the project folder
+CASES_SPLIT = ROOT / "splits" / "history" / "cases_split.csv"   # the 57 cases from 500-588 (history)
 
 
 # Phase 0

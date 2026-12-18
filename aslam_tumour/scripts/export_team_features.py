@@ -75,12 +75,16 @@ def tumour_row(case, stem, pixel_mm, slices_dir, mask_dir, min_precision=0.5):
     if not pred.any():
         return {"case_id": case, "label": 2}
     region = largest_component(pred)
+    return {"case_id": case, "label": region_label(region, gt, min_precision),
+            **team_features(img, region, pixel_mm)}
+
+
+def team_features(img, region, pixel_mm):
+    """The 10 group features of one region on the normalised 0-255 slice (also used by the group app)."""
     v = img[region].astype(np.float64)
     shape = shape_features(region, pixel_mm)
     tex = texture_features(img, region, pixel_mm)
     return {
-        "case_id": case,
-        "label": region_label(region, gt, min_precision),
         "intensity_mean": v.mean(),
         "intensity_variance": v.var(),
         "intensity_skewness": float(stats.skew(v)) if v.std() > 0 else 0.0,

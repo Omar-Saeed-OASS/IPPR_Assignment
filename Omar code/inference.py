@@ -5,6 +5,9 @@ import numpy as np
 import pandas as pd
 from sklearn.metrics import accuracy_score, confusion_matrix, f1_score
 
+# Default artifacts folder = classification_outputs/ next to this file (written by classifier_training.py)
+DEFAULT_ARTIFACTS_DIR = Path(__file__).resolve().parent / "classification_outputs"
+
 CLASS_IDS = [0, 1, 2]
 CLASS_NAMES = {
     0: "Healthy Kidney",
@@ -13,7 +16,7 @@ CLASS_NAMES = {
 }
 
 
-def load_classifier(artifacts_dir="classification_outputs"):
+def load_classifier(artifacts_dir=DEFAULT_ARTIFACTS_DIR):
     """Load the trained Phase 4 pipeline and metadata once at app startup."""
     
     artifacts_path = Path(artifacts_dir)

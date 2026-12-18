@@ -1,7 +1,7 @@
 """Run all Phase 1 sections in order with the same arguments.
 
     python phase1/run_phase1.py                              # train split (cases 400-439)
-    python phase1/run_phase1.py --split test --cases 80-91   # test split, frozen parameters
+    python phase1/run_phase1.py --split test --cases 440-449   # test split, frozen parameters
 """
 
 import subprocess

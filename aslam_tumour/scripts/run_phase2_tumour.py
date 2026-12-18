@@ -58,7 +58,7 @@ from ippr.segmentation import prepare_slice
 from ippr.tumour_segmentation import TUMOUR_STRATEGIES, add_body_edge
 from ippr.visualise import crop_box, overlay
 
-WORK = Path("outputs_tumour_run8")   # the main run (Run 8)
+WORK = paths.OUTPUTS   # the main run (Run 8)
 
 # ---- LOCKED parameters (sizes in mm; chosen on training patients, see the module docstring) ----
 PARAMS = {

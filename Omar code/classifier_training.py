@@ -26,9 +26,11 @@ from sklearn.svm import SVC
 from sklearn.tree import DecisionTreeClassifier
 
 # --- Configuration ---
-TRAIN_CSV_PATH = Path("training.csv")
-TEST_CSV_PATH = Path("testing.csv") 
-OUTPUT_DIR = Path("classification_outputs")
+# Paths are anchored to this file's folder, so the script works from any working directory.
+BASE_DIR = Path(__file__).resolve().parent
+TRAIN_CSV_PATH = BASE_DIR / "training.csv"
+TEST_CSV_PATH = BASE_DIR / "testing.csv"
+OUTPUT_DIR = BASE_DIR / "classification_outputs"
 RANDOM_SEED = 42
 CV_FOLDS = 5
 
@@ -409,4 +411,5 @@ def run_phase4_benchmark():
 
     print(f"\nSaved best pipeline to: {model_artifact_path.resolve()}")
 
-run_phase4_benchmark()
+if __name__ == "__main__":
+    run_phase4_benchmark()

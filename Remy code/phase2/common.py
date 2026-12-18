@@ -40,7 +40,7 @@ ROOT = Path(__file__).resolve().parent.parent
 MASK_DIR = ROOT / "extracted_2d_slices_new" / "masks_png"           # ground truth (reading.py)
 PHASE1_ROOT = ROOT / "phase1_output"                                 # enhanced slices (Phase 1)
 OUTPUT_ROOT = ROOT / "phase2_output"
-DEFAULT_CASES = {"train": "400-439", "test": "80-91"}
+DEFAULT_CASES = {"train": "400-439", "test": "440-449"}
 
 S1, S2, S3 = "s1_morphology", "s2_segmentation", "s3_validation"
 
