@@ -4,31 +4,37 @@ Phase 2 (tumour target, from 16 Dec 2026): classical segmentation of the renal T
 axial CT slice. Aslam's target organ is the tumour (KiTS23 label 2).
 
 Approach
-  The tumour is searched for directly, as a large, compact soft-tissue mass beside the spine
-  (the renal fossa). Measured on training slices (labels used for this analysis only, never by
+  The tumour is searched for directly, as a large, compact soft-tissue mass. The whole body is
+  searched: no region of interest is set in advance (the lecturer ruled out automatic ROIs,
+  18 Dec 2026). Position only enters as one term of the blob score (distance from the renal
+  fossa beside the spine). Measured on training slices (labels used for this analysis only, never by
   the algorithm):
   - tumours are darker than the enhancing renal tissue around them on 90% of slices
   - brighter than fat (2% of tumour pixels below the body's Otsu fat/soft-tissue cut)
   - fairly uniform inside (median within-tumour std 18 grey levels)
 
-Pipeline for one slice (both strategies share steps 1, 2 and 4)
+Pipeline for one slice (both strategies share steps 1 and 4; step 2 is used by A only)
   1. prepare_slice (segmentation.py): body mask, spine, body width
   2. tissue_cuts: fat cut (Otsu on the body) and bright cut (90th percentile of soft tissue)
   3. candidate mask
        A  adaptive thresholding: soft tissue brighter than its local surroundings
           (I > local mean + c x local std), between the two cuts
-       B  seeded region growing: one seed at the centroid of the best candidate mass (the brief's
-          "initialized via spatial centroids"), grown with a tolerance from the seed's own spread
+       B  k-means clustering: the body's grey levels split into k clusters; the middle
+          clusters (not fat, not enhancing tissue) are the candidates
   4. select_tumour (shared): opening with a disc to cut thin bridges to neighbouring organs,
-     then each blob is tested and scored (size, compactness, position beside the spine, contact
-     with bright enhancing tissue); the best one is the tumour. Closing + hole filling finish it.
+     then each blob anywhere in the body is tested (size, compactness, body-wall contact) and
+     scored (size, compactness, distance from the renal fossa, contact with bright enhancing
+     tissue); the best one is the tumour. Closing + hole filling finish it.
 
 Rules followed (same as segmentation.py): no HU values or fixed intensity constants, no
 Multi-Otsu, no watershed, ground truth never an input, all sizes in mm.
 
 References
-  Adams, R., & Bischof, L. (1994). Seeded region growing. IEEE Transactions on Pattern Analysis
-  and Machine Intelligence, 16(6), 641-647. https://doi.org/10.1109/34.295913
+  Lloyd, S. (1982). Least squares quantization in PCM. IEEE Transactions on Information
+  Theory, 28(2), 129-137. https://doi.org/10.1109/TIT.1982.1056489
+  MacQueen, J. (1967). Some methods for classification and analysis of multivariate
+  observations. In Proceedings of the Fifth Berkeley Symposium on Mathematical Statistics and
+  Probability (Vol. 1, pp. 281-297). University of California Press.
   Sauvola, J., & Pietikainen, M. (2000). Adaptive document image binarization. Pattern
   Recognition, 33(2), 225-236. https://doi.org/10.1016/S0031-3203(99)00055-2
 """
@@ -38,7 +44,7 @@ from skimage.filters import threshold_otsu
 from skimage.measure import label, regionprops
 
 from ippr.segmentation import (closing, dilate, disk_se,
-                               erode, fill_holes, grow_region, local_mean, mm_to_px, opening,
+                               erode, fill_holes, local_mean, mm_to_px, opening,
                                prepare_slice)
 
 
@@ -52,23 +58,6 @@ def local_std(img, body, block_px, mean=None):
         mean = local_mean(img, body, block_px)
     sq = local_mean(img.astype(np.float32) ** 2, body, block_px)
     return np.sqrt(np.maximum(sq - mean ** 2, 0.0))
-
-
-def tumour_window(prep, pixel_mm, p, shape):
-    """
-    Where a tumour centre may lie: beside the spine, from p["win_up_mm"] in front of the spine
-    centre to p["win_down_mm"] behind it, between p["win_medial_mm"] and
-    p["win_lateral_frac"] x the body half-width to the side. Wide and deep, because large
-    tumours push forward and outward.
-    """
-    sy, sx = prep["spine_centre"]
-    H, W = shape
-    yy, xx = np.mgrid[0:H, 0:W]
-    dy = (yy - sy) * pixel_mm
-    dx = np.abs(xx - sx) * pixel_mm
-    lateral = p["win_lateral_frac"] * prep["half_width_mm"]
-    return ((dy > -p["win_up_mm"]) & (dy < p["win_down_mm"])
-            & (dx > p["win_medial_mm"]) & (dx < lateral))
 
 
 def soft_tissue_cut(img, body):
@@ -89,7 +78,7 @@ def tissue_cuts(img, prep, pixel_mm, p):
                  lies above it
     Choice of bright_cut, compared on the training slices only (share of tumour pixels kept
     between the two cuts / share of other enhancing renal tissue removed):
-      Otsu inside the tumour window   0.56 / 0.58   (unstable: on slices with a big tumour Otsu
+      Otsu inside a search window     0.56 / 0.58   (unstable: on slices with a big tumour Otsu
                                                      splits tumour from muscle instead)
       Otsu on all soft tissue         0.77 / 0.35
       85th / 90th / 95th percentile   0.80 / 0.57,  0.88 / 0.37,  0.91 / 0.06
@@ -130,8 +119,7 @@ def select_tumour(cand, img, prep, bright, pixel_mm, p):
     1. Opening with a disc of p["open_mm"] cuts thin bridges to liver, spleen, bowel and muscle.
        Tumours on these slices are large and compact, so they survive it.
     2. Tests: area p["min_area_mm2"]..p["max_area_mm2"]; solidity >= p["min_solidity"];
-       eccentricity <= p["max_eccentricity"]; centre inside the tumour window (which ends
-       p["win_down_mm"] behind the spine centre, so the back muscles are excluded); at most
+       eccentricity <= p["max_eccentricity"]; at most
        p["max_outer_edge"] of the blob on the band just inside the skin (body wall, liver edge).
     3. Score = p["w_size"] x area / max_area + p["w_solid"] x solidity
                + p["w_contact"] x bright_contact - p["w_dx"] x |dx - expected dx| / half-width
@@ -144,7 +132,6 @@ def select_tumour(cand, img, prep, bright, pixel_mm, p):
        All weights are set on the training cases.
     Returns (tumour mask, stats of the chosen blob or None).
     """
-    win = tumour_window(prep, pixel_mm, p, img.shape)
     before = cand
     cand = opening(cand, disk_se(mm_to_px(p["open_mm"], pixel_mm)))
     hw = prep["half_width_mm"]
@@ -152,9 +139,6 @@ def select_tumour(cand, img, prep, bright, pixel_mm, p):
     best, best_score, best_stats = None, -np.inf, None
     for reg in regionprops(lab):
         if reg.area * pixel_mm ** 2 < p["min_area_mm2"]:
-            continue
-        r, c = (int(round(v)) for v in reg.centroid)
-        if not win[r, c]:
             continue
         comp = lab == reg.label
         s = blob_stats(comp, img, prep, bright, pixel_mm)
@@ -231,44 +215,54 @@ def tumour_adaptive(img, prep, pixel_mm, p):
 
 
 # --------------------------------------------------------------------------------------------
-# Strategy B: seeded region growing from the centroid of the candidate mass
+# Strategy B: k-means clustering of the body's grey levels
 # --------------------------------------------------------------------------------------------
 
-def tumour_region_growing(img, prep, pixel_mm, p):
+def kmeans_grey_levels(values, k, seed=2026, max_samples=20000):
     """
-    Strategy B: seeded region growing (Adams & Bischof, 1994), seeded at a spatial centroid.
+    k-means (Lloyd, 1982; scikit-learn KMeans) on one slice's grey levels.
+    A fixed-seed sample of at most max_samples pixels is clustered, which gives the same centres
+    as the full set to within a grey level and keeps the run fast. Returns the k centres sorted
+    from darkest to brightest.
+    """
+    from sklearn.cluster import KMeans
+    x = values.astype(np.float64)
+    if x.size > max_samples:
+        x = np.random.default_rng(seed).choice(x, max_samples, replace=False)
+    km = KMeans(n_clusters=k, n_init=5, random_state=seed).fit(x.reshape(-1, 1))
+    return np.sort(km.cluster_centers_.ravel())
 
-    1. Candidate masses: pixels between the fat cut and the bright cut (tissue_cuts);
-       the shared selection picks the most tumour-like blob.
-    2. Seed: a disc of p["seed_mm"] at that blob's centroid (moved to the blob's deepest point if
-       the centroid falls outside it, e.g. for a crescent).
-    3. Growth from the seed with tolerance p["t"] x the seed's own std (data-driven), within
-       p["max_grow_mm"] of the candidate blob, never into fat or enhancing tissue.
-    4. Closing + hole filling.
+
+def tumour_kmeans(img, prep, pixel_mm, p):
+    """
+    Strategy B: k-means clustering of the body's grey levels (MacQueen, 1967; Lloyd, 1982).
+
+    1. The body's pixels (spine excluded) are split into p["k"] grey-level clusters. The
+       cluster centres come from the slice itself, so there is no fixed threshold.
+    2. Every pixel joins its nearest centre (in one dimension the borders are the midpoints
+       between neighbouring centres). Clusters are numbered from darkest to brightest.
+    3. Candidate masses: the clusters left after removing the p["n_dark"] darkest (fat) and the
+       p["n_bright"] brightest (enhancing renal cortex, vessels, contrast). The brightest
+       clusters also give the "bright" mask used by the contact term of the blob score.
+    4. The shared selection picks the most tumour-like blob; closing + hole filling finish it.
+    Differs from Strategy A in how the candidate pixels are found: A compares each pixel with
+    its local neighbourhood (adaptive threshold), B groups pixels by grey level over the whole
+    body (clustering), with no Otsu or percentile cut.
     """
     body = prep["body"]
-    fat_cut, bright_cut = tissue_cuts(img, prep, pixel_mm, p)
-    bright = body & (img > bright_cut)
-    cand = body & ~prep["spine"] & (img > fat_cut) & (img <= bright_cut)
+    tissue = body & ~prep["spine"]
+    k = int(p["k"])
+    centres = kmeans_grey_levels(img[tissue], k)
+    cluster = np.digitize(img, (centres[:-1] + centres[1:]) / 2)   # 0 = darkest .. k-1 = brightest
+    lo, hi = int(p["n_dark"]), k - int(p["n_bright"])
+    cand = tissue & (cluster >= lo) & (cluster < hi)
+    bright = body & (cluster >= hi)
     blob, stats = select_tumour(cand, img, prep, bright, pixel_mm, p)
-    if not blob.any():
-        return blob, {"chosen": None, "bright": bright}
-    cy, cx = (int(round(v)) for v in ndimage.center_of_mass(blob))
-    if not blob[cy, cx]:
-        dist = ndimage.distance_transform_edt(blob)
-        cy, cx = np.unravel_index(np.argmax(dist), dist.shape)
-    seed = np.zeros(img.shape, bool)
-    seed[cy, cx] = True
-    seed = dilate(seed, disk_se(mm_to_px(p["seed_mm"], pixel_mm))) & blob
-    tol = p["t"] * max(img[seed].std(), 1.0)
-    allowed = (body & ~prep["spine"] & (img > fat_cut) & (img <= bright_cut)
-               & dilate(blob, disk_se(mm_to_px(p["max_grow_mm"], pixel_mm))))
-    grown = grow_region(img, seed, allowed, tol)
-    return finish_tumour(grown, prep, pixel_mm, p), {"chosen": stats, "seed": (int(cy), int(cx)),
-                                                      "bright": bright}
+    return finish_tumour(blob, prep, pixel_mm, p), {"chosen": stats, "bright": bright,
+                                                      "centres": centres}
 
 
-TUMOUR_STRATEGIES = {"A_adaptive": tumour_adaptive, "B_region_growing": tumour_region_growing}
+TUMOUR_STRATEGIES = {"A_adaptive": tumour_adaptive, "B_kmeans": tumour_kmeans}
 
 
 def segment_tumour_slice(img, raw, pixel_mm, params, prep=None):

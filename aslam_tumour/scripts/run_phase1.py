@@ -55,22 +55,22 @@ from ippr.metrics import (add_gaussian_noise, background_ring, cnr, cnr_interior
 # (run_phase1 --sweep: one slice per training patient, 40 slices; changes are relative to the
 #  normalised slice; all numbers on the no-HU 0-255 scale produced by normalise_slice)
 # normalise:   clip at the 5th and 99th percentile of the slice's own body pixels. p95 as the
-#              upper limit gives a higher CNR on paper (interior CNR 3.11 vs 2.79), but only by
+#              upper limit gives a higher CNR on paper (interior CNR 3.20 vs 2.87), but only by
 #              saturating tumour pixels: it clips 7.6% of them on average (up to 37% on one
 #              slice), while p99 clips 0.04% (at most 1.2%).
-# anisotropic: 30 iterations, kappa 10: -32% noise inside the tumour for -26% edge on its boundary.
-#              Kappa 20-30 removes only 2-3 points more noise but loses 52-62% of the edge;
-#              50 iterations: -36% noise for -33% edge; kappa 5: -25% noise, -13% edge.
-# gaussian:    sigma 1: -21% noise for -25% edge, i.e. more edge lost per unit of noise removed
+# anisotropic: 30 iterations, kappa 10: -32% noise inside the tumour for -25% edge on its boundary.
+#              Kappa 20-30 removes only 2-3 points more noise but loses 51-61% of the edge;
+#              50 iterations: -36% noise for -31% edge; kappa 5: -24% noise, -13% edge.
+# gaussian:    sigma 1: -20% noise for -25% edge, i.e. more edge lost per unit of noise removed
 #              than diffusion (the trade-off this comparison is about).
-# guided:      radius 4, eps 400: -27% noise, -23% edge. eps 1600 removes more noise (-34%) but
-#              loses 44% of the edge; eps 25-100 barely filters (-6% to -16% noise).
-# clahe:       a 4x4 tile grid gives the highest interior CNR at every clip limit (clip 2: 3.80
-#              vs 2.88 for 8x8 and 2.13 for 16x16); finer tiles re-amplify the noise diffusion
-#              removed. Clip 1.0 scores higher (4.30) but leaves the boundary almost unchanged;
+# guided:      radius 4, eps 400: -26% noise, -23% edge. eps 1600 removes more noise (-33%) but
+#              loses 43% of the edge; eps 25-100 barely filters (-6% to -16% noise).
+# clahe:       a 4x4 tile grid gives the highest interior CNR at every clip limit (clip 2: 3.88
+#              vs 2.91 for 8x8 and 2.19 for 16x16); finer tiles re-amplify the noise diffusion
+#              removed. Clip 1.0 scores higher (4.38) but leaves the boundary almost unchanged;
 #              clip 2.0 is kept (see docs/phase1_findings.md).
-# homomorphic: no setting in the sweep (18) raised CNR above the normalised slice (best 1.12 vs
-#              1.24); the defaults are kept to document that failure, not because they are optimal.
+# homomorphic: no setting in the sweep (18) raised CNR above the normalised slice (best 1.16 vs
+#              1.29); the defaults are kept to document that failure, not because they are optimal.
 # homomorphic_body (the fix, see enhancement.homomorphic_filter_body): best of 18 settings by
 #              interior CNR. It removes the squashed-tissue artefact but still does not beat the
 #              normalised slice: damping low frequencies (gamma_low < 1) removes tumour contrast,

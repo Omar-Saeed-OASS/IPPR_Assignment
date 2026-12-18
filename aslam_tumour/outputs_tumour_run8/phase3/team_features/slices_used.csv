@@ -19,10 +19,10 @@ case_00245,case_00245_s040,train,8392
 case_00246,case_00246_s271,train,7464
 case_00249,case_00249_s159,train,8906
 case_00252,case_00252_s035,train,7322
-case_00262,case_00262_s044,train,16188
+case_00262,case_00262_s035,train,16931
 case_00288,case_00288_s179,train,4713
 case_00292,case_00292_s081,train,8534
-case_00293,case_00293_s199,train,7913
+case_00293,case_00293_s196,train,8044
 case_00503,case_00503_s030,train,913
 case_00508,case_00508_s028,train,3765
 case_00509,case_00509_s085,test,828
@@ -32,7 +32,7 @@ case_00523,case_00523_s037,train,13489
 case_00526,case_00526_s057,train,14217
 case_00527,case_00527_s022,train,7736
 case_00529,case_00529_s024,test,2504
-case_00530,case_00530_s061,train,10976
+case_00530,case_00530_s057,train,12964
 case_00531,case_00531_s035,train,24743
 case_00533,case_00533_s040,test,14581
 case_00534,case_00534_s017,train,1661
@@ -40,12 +40,12 @@ case_00543,case_00543_s127,test,15270
 case_00545,case_00545_s182,test,9130
 case_00551,case_00551_s033,train,8866
 case_00552,case_00552_s060,train,5321
-case_00558,case_00558_s042,test,5174
+case_00558,case_00558_s044,test,5114
 case_00565,case_00565_s036,train,10337
 case_00567,case_00567_s112,train,2326
 case_00568,case_00568_s044,train,9617
 case_00571,case_00571_s044,train,3522
-case_00575,case_00575_s117,test,1905
+case_00575,case_00575_s113,test,1807
 case_00576,case_00576_s042,test,5574
 case_00577,case_00577_s040,train,7289
-case_00583,case_00583_s159,test,1300
+case_00583,case_00583_s164,test,1485

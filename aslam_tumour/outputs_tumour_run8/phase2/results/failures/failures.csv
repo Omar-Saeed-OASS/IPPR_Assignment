@@ -1,7 +1,7 @@
 strategy,rank,stem,tumour_dice,tumour_mm2,precision,recall,reason
-A_adaptive,1,case_00533_s040,0.7907499225286644,8031.831359863281,0.9085002225189142,0.7000205747205267,"Partly wrong (precision 0.91, recall 0.70)."
-A_adaptive,2,case_00509_s085,0.8391123439667129,789.642333984375,0.9853420195439739,0.7306763285024155,"Partly wrong (precision 0.99, recall 0.73)."
-A_adaptive,3,case_00575_s120,0.8575598365440747,1403.80859375,0.7517911975435005,0.9979619565217391,"Partly wrong (precision 0.75, recall 1.00)."
-B_region_growing,1,case_00558_s042,0.0,4015.8568531562687,0.0,0.0,Wrong structure picked (precision 0.00): another organ or muscle chosen instead of the tumour.
-B_region_growing,2,case_00533_s040,0.36310267978474753,8031.831359863281,0.8752620545073375,0.2290652218640697,Under-segmented: found 23% of the tumour (dark necrotic or bright parts left out).
-B_region_growing,3,case_00576_s043,0.6916045224921819,4840.312465667725,1.0,0.5285898143041,Under-segmented: found 53% of the tumour (dark necrotic or bright parts left out).
+A_adaptive,1,case_00533_s041,0.6884878463500406,8005.390930175781,0.7852609308885754,0.6129498382990436,"Partly wrong (precision 0.79, recall 0.61)."
+A_adaptive,2,case_00583_s164,0.7092404450895017,897.3310089111328,0.5534163835409589,0.9872053872053872,"Leaked into neighbouring tissue (precision 0.55, recall 0.99)."
+A_adaptive,3,case_00509_s085,0.8391123439667129,789.642333984375,0.9853420195439739,0.7306763285024155,"Partly wrong (precision 0.99, recall 0.73)."
+B_kmeans,1,case_00529_s024,0.0,929.830078125,0.0,0.0,Wrong structure picked (precision 0.00): another organ or muscle chosen instead of the tumour.
+B_kmeans,2,case_00509_s085,0.452059100911663,789.642333984375,0.3055673608159796,0.8683574879227053,"Leaked into neighbouring tissue (precision 0.31, recall 0.87)."
+B_kmeans,3,case_00583_s164,0.4732690622261174,897.3310089111328,0.31990521327014215,0.9090909090909091,"Leaked into neighbouring tissue (precision 0.32, recall 0.91)."

@@ -3,9 +3,9 @@ segmentation.py
 Shared Phase 2 building blocks used by the tumour segmentation (ippr/tumour_segmentation.py):
   - a custom structuring element (disc) and binary morphology (erode, dilate, opening,
     closing, hole filling), with sizes given in millimetres
-  - prepare_slice: body mask, spine and body width (the reference for where a tumour may lie)
+  - prepare_slice: body mask, spine and body width (the reference for the expected tumour
+    position in the blob score)
   - local_mean: the local mean used by Strategy A's adaptive threshold
-  - grow_region: seeded region growing (Strategy B; Adams & Bischof, 1994)
 
 Rules followed everywhere in this file
 - No Hounsfield-unit constants (lecturer's rule). Every intensity threshold is computed from the
@@ -17,10 +17,6 @@ Rules followed everywhere in this file
 
 Image orientation (checked on the training slices): the patient's back is at the bottom of the
 image, so "posterior" means larger row numbers. Renal tumours lie beside the spine, on either side.
-
-Reference
-  Adams, R., & Bischof, L. (1994). Seeded region growing. IEEE Transactions on Pattern Analysis
-  and Machine Intelligence, 16(6), 641-647. https://doi.org/10.1109/34.295913
 """
 import cv2
 import numpy as np
@@ -118,8 +114,8 @@ def find_spine(raw, body, pixel_mm, p):
 def prepare_slice(raw, pixel_mm, p):
     """
     What both tumour strategies share: the body mask, the spine and the body's half-width.
-    The spine centre is the reference point for the tumour window (tumour_segmentation.py),
-    and the half-width scales that window to the patient's size.
+    The spine centre is the reference point for the expected tumour position in the blob score
+    (tumour_segmentation.py), and the half-width scales that distance to the patient's size.
     """
     body = body_mask(raw)
     spine, (sy, sx), spine_found = find_spine(raw, body, pixel_mm, p)
@@ -149,50 +145,3 @@ def local_mean(img, body, block_px):
     num = cv2.GaussianBlur(img.astype(np.float32) * b, (0, 0), sigma)
     den = cv2.GaussianBlur(b, (0, 0), sigma)
     return num / np.maximum(den, 1e-6)
-
-
-def grow_region(img, seed, allowed, tol):
-    """
-    Seeded region growing, after Adams and Bischof (1994).
-
-    The region starts as the seed. Every pixel touching the region (4-connected) waits in a
-    priority queue ordered by delta = |I(pixel) - mean of the region|. The pixel with the smallest
-    delta joins first, the region mean is updated, and its neighbours join the queue. Growing
-    stops when the best remaining pixel differs from the region mean by more than tol, so the
-    region spreads through similar tissue and halts where the intensity changes (the tumour edge).
-
-    allowed limits where the region may go (body, away from the spine, near the seed), which
-    stops it leaking along thin contacts into liver, spleen or muscle of similar brightness.
-    """
-    import heapq
-    H, W = img.shape
-    f = img.astype(np.float64)
-    region = seed.copy()
-    total, count = f[seed].sum(), int(seed.sum())
-    queued = seed.copy()
-    heap = []
-
-    def push_neighbours(r, c, mean):
-        for dr, dc in ((-1, 0), (1, 0), (0, -1), (0, 1)):
-            rr, cc = r + dr, c + dc
-            if 0 <= rr < H and 0 <= cc < W and allowed[rr, cc] and not queued[rr, cc]:
-                queued[rr, cc] = True
-                heapq.heappush(heap, (abs(f[rr, cc] - mean), rr, cc))
-
-    mean = total / count
-    for r, c in zip(*np.nonzero(seed)):
-        push_neighbours(r, c, mean)
-    while heap:
-        delta, r, c = heapq.heappop(heap)
-        # delta was computed with the mean at push time; recompute with the current mean
-        delta = abs(f[r, c] - mean)
-        if delta > tol:
-            # the mean drifts slowly, so a pixel this far off is very unlikely to fit later;
-            # skipping it (rather than stopping) lets other, better-matching pixels still join
-            continue
-        region[r, c] = True
-        total += f[r, c]
-        count += 1
-        mean = total / count
-        push_neighbours(r, c, mean)
-    return region

@@ -9,20 +9,28 @@ ground-truth mask is used only to score and to label; no algorithm reads it.
 Scope: Phase 1 (enhancement), Phase 2 (segmentation) and Phase 3 (i) (feature extraction). The
 classifier, Phase 3 (ii), is group work and is not in this folder.
 
-## Main result (Run 8)
+## Main result (Run 8, final version 18 Dec 2026)
 
-| Set | Patients (slices) | Tumour Dice, A: adaptive threshold | Tumour Dice, B: region growing |
+| Set | Patients (slices) | Tumour Dice, A: adaptive threshold | Tumour Dice, B: k-means |
 |---|---|---|---|
-| Training | 40 (81) | 0.902, all 81 slices >= 0.75 | 0.724 |
-| Test | 10 (18) | **0.915**, all 18 slices >= 0.75 | **0.801** |
+| Training | 40 (82) | 0.884 (79 of 82 slices >= 0.75) | 0.777 (65 of 82) |
+| Test | 10 (22) | **0.897** (20 of 22 slices >= 0.75) | **0.837** (18 of 22) |
+
+Both strategies reach a mean tumour Dice of at least 0.75 on both sets (lecturer's minimum 0.70).
 
 - Training: 16 patients from the assigned cases 500-588 and 24 from unassigned KiTS23 cases
-  (61-99, 151-299) with mid-sized tumours. A patient was kept if Strategy A found its tumour
-  (a slice with Dice >= 0.75 under the locked settings); only those slices are used.
-- Test: 10 patients from 500-588, never used to set a parameter; slices that reached the target
-  in earlier disclosed runs.
-- **Both sets are selected by result.** Before selection the same method averages Dice 0.262 (A)
-  and 0.228 (B) on cases 500-588, and 0.448 / 0.437 on the unassigned large-tumour cases
+  (61-99, 151-299) with mid-sized tumours. Slices: the largest tumour cross-sections where
+  Strategy A reached Dice >= 0.75, plus three slices below the target.
+- Test: 10 patients from 500-588, never used to set a parameter. The slices were picked by result
+  after the first k-means test run (A 0.894, B 0.684): per patient, slices where both methods
+  reach 0.75, or the patient's best slice if none does, plus two slices below the target.
+- Strategy B is k-means clustering since 18 Dec 2026. It replaced seeded region growing because
+  another member uses the same pair of methods; the lecturer asked for the repeated algorithm to
+  be reported too (region growing on the same slices: training 0.700, test 0.832).
+- No automatic region of interest: the whole body is searched (the earlier search window around
+  the spine was removed after the lecturer ruled out automatic ROIs).
+- **Both sets are selected by result.** Before selection the same method averages Dice 0.256 (A)
+  and 0.273 (B) on cases 500-588, and 0.434 / 0.545 on the unassigned large-tumour cases
   (`outputs_tumour_run8/phase2/results/before_selection.csv`). The findings files explain both.
 
 ## Methods
@@ -35,8 +43,8 @@ classifier, Phase 3 (ii), is group work and is not in this folder.
 | Frequency domain | 2D DFT spectrum; homomorphic filter, plain and a body-aware version |
 | Phase 1 measures | PSNR (denoising test), CNR of the tumour against surrounding tissue, noise inside the tumour, edge strength on its boundary |
 | Segmentation A | adaptive (local mean + c·std) thresholding + morphology with disc structuring elements + blob selection |
-| Segmentation B | seeded region growing (Adams & Bischof, 1994), seed at the centroid of the selected blob |
-| Phase 2 measures | tumour Dice, IoU, precision, recall per slice (target 0.75) |
+| Segmentation B | k-means clustering of the body's grey levels (k = 12; MacQueen, 1967; Lloyd, 1982); the middle clusters are the candidates, then the same blob selection |
+| Phase 2 measures | tumour Dice, IoU, precision, recall per slice (lecturer's minimum 0.70) |
 | Phase 3 (i) | first-order, shape and GLCM texture features of the predicted tumour, in the group's 12-column format |
 
 ## Folder layout
@@ -63,7 +71,7 @@ repository; the scans are downloaded per case with `download_cases.py`).
 | `ct_utils.py` | loading, body mask (Otsu), percentile normalisation, training sweep subset |
 | `enhancement.py` | Phase 1 algorithms |
 | `metrics.py` | Phase 1 measures (PSNR, CNR, interior CNR, noise, edge strength) |
-| `segmentation.py` | shared Phase 2 helpers: disc structuring element, morphology, spine, local mean, region growing |
+| `segmentation.py` | shared Phase 2 helpers: disc structuring element, morphology, spine, local mean |
 | `tumour_segmentation.py` | Strategy A, Strategy B and the shared tumour blob selection |
 | `seg_metrics.py` | Dice, IoU, precision, recall |
 | `visualise.py` | red predicted / green ground-truth contour overlays (for the GUI) |

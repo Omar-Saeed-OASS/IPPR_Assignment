@@ -4,7 +4,7 @@ Phase 2: segments the renal TUMOUR (KiTS23 label 2) on every slice of the run wi
 strategies, scores it against the ground truth, and saves masks, tables and figures.
 
   Strategy A  adaptive (local) thresholding + morphology   (tumour_segmentation.tumour_adaptive)
-  Strategy B  seeded region growing from a centroid seed   (tumour_segmentation.tumour_region_growing)
+  Strategy B  k-means clustering of the body's grey levels  (tumour_segmentation.tumour_kmeans)
 
 Inputs, in the run folder (--work; default outputs_tumour_run8, the main run):
   <work>/phase1/smoothed/<stem>.png    algorithm input (anisotropic diffusion, before CLAHE)
@@ -16,6 +16,11 @@ How the parameters were chosen (training patients only, tumour Dice)
   500-588 in the first tumour run (16 Dec 2026), then locked. The one later change, the
   Strategy A block size (150 -> 250 mm), was confirmed by grouped 5-fold cross-validation on the
   training patients (--cv-check; 250 mm chosen in 5 of 5 folds on the main run's training set).
+  Strategy B (k-means, added 18 Dec 2026 in place of seeded region growing, which another team
+  member had chosen first) was tuned on the main run's training slices only, with grouped 5-fold
+  CV over patients: number of clusters and which to keep, then B's own opening and restore
+  sizes (B overrides the shared open_mm and restore_mm), then the scoring weights (unchanged).
+  Held-out estimate 0.778.
   No test patient was used for any choice.
 
 Scoring (per slice and strategy)
@@ -74,8 +79,7 @@ PARAMS = {
         "min_solidity": 0.6,        # sweep: 0.6 > 0.75 > 0.85 (necrotic tumours are irregular)
         "max_eccentricity": 0.95,
         "skin_mm": 8, "max_outer_edge": 0.15,
-        # tumour window: where a tumour centre may lie, relative to the spine centre
-        "win_up_mm": 110, "win_down_mm": 20, "win_medial_mm": 20, "win_lateral_frac": 0.95,
+        # No search window: the whole body is searched (automatic ROIs ruled out, 18 Dec 2026).
         # scoring weights (select_tumour). Contact with bright tissue, sweep: 0 -> 0.48,
         # 1 -> 0.52, 3 -> 0.57 (A)
         "w_size": 1.0, "w_solid": 1.0, "w_contact": 3.0, "w_dx": 1.0, "w_dy": 1.0, "w_round": 0.0,
@@ -84,9 +88,15 @@ PARAMS = {
     # Strategy A: Sauvola-style rule I > local_mean + c * local_std over block_mm.
     # c sweep: -0.5 -> 0.56, 0 -> 0.57, 0.25 -> 0.31. Block: 250 mm by grouped CV (--cv-check).
     "A_adaptive": {"block_mm": 250.0, "c": 0.0},
-    # Strategy B: seed disc at the blob centroid, tolerance t x seed std, reach beyond the blob.
-    # Seed disc sweep: 3 mm -> 0.37, 10 mm -> 0.52.
-    "B_region_growing": {"seed_mm": 10.0, "t": 3.5, "max_grow_mm": 4.0},
+    # Strategy B: k-means on the body's grey levels; k clusters, drop the n_dark darkest and
+    # n_bright brightest. Tuned on the 82 training slices only (18 Dec 2026), each step chosen by
+    # grouped 5-fold CV over patients (docs/phase2_findings.md):
+    #   clusters: k 5-18 compared; k 12/16 with the darkest ~45% of clusters dropped were best
+    #   B leaked into neighbouring tissue (recall ~0.93, precision ~0.55), so B uses a larger
+    #   opening and no restore: open 12 -> 0.757 (k 12), 16 -> 0.771, 18 -> 0.777, 20 -> 0.768,
+    #   22-24 lower (k 16); restore 3 mm slightly worse than 0; scoring weights unchanged
+    #   (the shared ones were chosen in 5 of 5 folds). CV estimate 0.778.
+    "B_kmeans": {"k": 16, "n_dark": 7, "n_bright": 1, "open_mm": 18.0, "restore_mm": 0.0},
 }
 
 
