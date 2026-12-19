@@ -5,8 +5,9 @@ mask validation (Dice, IoU, precision, recall), contour overlays and the group c
 Test sets (each member module names its set in DATASET; built by prepare_data.py)
     data/<set>/images/<case>_{kidney,tumor}_img.png   slice image (16-bit from reading.py, or Omar's 8-bit)
     data/<set>/masks/<case>_{kidney,tumor}_mask.png   labels 0 background, 1 kidney, 2 tumour, 3 cyst
-    data/<set>/spacing.csv                            pixel spacing (mm) from each case's NIfTI header
-    sets: shared (cases 440-449: Remy, Waled), aslam (Aslam's test patients), omar (cases 50-59)
+    data/<set>/spacing.csv                            pixel spacing (mm) from each case's NIfTI header (optional)
+    sets: shared (cases 440-449: Remy), aslam (Aslam's test patients), omar (cases 50-59),
+          waled (Waled's own 15 test slices, kidney only)
 """
 
 import base64
@@ -72,7 +73,11 @@ def load_slice(dataset, case, kind):
 
 @lru_cache(maxsize=None)
 def pixel_spacing(dataset):
-    with open(DATA / dataset / "spacing.csv", newline="") as f:
+    """{case: pixel mm}; empty for a set without spacing.csv (Waled's PNG set has no NIfTI header)."""
+    path = DATA / dataset / "spacing.csv"
+    if not path.exists():
+        return {}
+    with open(path, newline="") as f:
         return {r["case_id"]: float(r["pixel_mm"]) for r in csv.DictReader(f)}
 
 
@@ -148,7 +153,7 @@ def run_member(member, dataset, case, kind):
         gt = gt if gt.any() else None
         t0 = time.perf_counter()
         try:
-            out = m.run(raw, gt, pixel_spacing(dataset)[case])
+            out = m.run(raw, gt, pixel_spacing(dataset).get(case))
             error = None
         except MemberError as exc:
             out, error = {"enhanced": None, "best": None, "second": None, "features": None}, str(exc)

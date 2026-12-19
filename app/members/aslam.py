@@ -15,7 +15,9 @@ NAME = "Aslam"
 ORGAN = "tumour"
 TRUE_LABEL = 1
 DATASET = "aslam"                 # test set in app/data/aslam/
-DATASET_NOTE = "Aslam's own test patients (509-583), largest tumour / kidney slice, extracted as in Remy code/reading.py"
+DATASET_NOTE = ("Aslam's own test patients (509-583): one tumour slice per patient, the largest-tumour slice of his "
+                "test set (the slice his features file uses; his report evaluates all 22 test slices), "
+                "extracted as in Remy code/reading.py")
 PHASE1 = "Body P5-P99 percentile normalisation + Perona-Malik anisotropic diffusion (30 iterations, κ = 10, γ = 0.2)"
 BEST = "Adaptive local thresholding (Sauvola-style, 250 mm block)"
 SECOND = "k-means clustering of grey levels (k = 16)"
