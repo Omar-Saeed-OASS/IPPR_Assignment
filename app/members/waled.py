@@ -8,8 +8,9 @@ KEY = "waled"
 NAME = "Waled"
 ORGAN = "kidney"
 TRUE_LABEL = 0
-DATASET = "shared"                 # test set in app/data/shared/
-DATASET_NOTE = "KiTS23 cases 440-449 (shared test set), slices from Remy code/reading.py"
+DATASET = "waled"                  # test set in app/data/waled/
+DATASET_NOTE = ("Waled's own test split: 15 kidney slices (16-bit) from Waled_Kidney/Kidney_Dataset/Testing; "
+                "kidney slice only")
 PHASE1 = "Central P10-P99 percentile normalisation + Perona-Malik anisotropic diffusion (10 iterations, κ = 15)"
 BEST = "Adaptive local thresholding (Gaussian, multi-scale)"
 SECOND = "Seeded region growing (centroid seeds)"

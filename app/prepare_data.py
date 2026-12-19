@@ -11,11 +11,14 @@ Test sets (app/data/<set>/images, masks, spacing.csv)
                kidney slice: largest kidney area. Saved as in Remy code/reading.py: 16-bit,
                min-max rescaled, no HU window
     omar    cases 50-59 -> extracted with Omar code/extract_slices.py (Omar's own HU-free 8-bit slices)
+    waled   Waled's own test split, copied from Waled_Kidney/Kidney_Dataset/Testing (15 kidney slices,
+            16-bit). That folder is git-ignored, so it has to be on this machine; no spacing.csv
 
 The CT volumes are downloaded into Remy code/dataset/ (git-ignored) with Remy code/download_cases.py.
 """
 
 import csv
+import shutil
 import sys
 from pathlib import Path
 
@@ -32,6 +35,7 @@ DATA = APP / "data"
 ASLAM_CASES = [509, 510, 529, 533, 543, 545, 558, 575, 576, 583]
 ASLAM_SPLIT = REPO / "aslam_tumour" / "splits" / "run8_slices.csv"   # Aslam's slice list (test rows used)
 OMAR_CASES = list(range(50, 60))
+WALED_TEST = REPO / "Waled_Kidney" / "Kidney_Dataset" / "Testing"   # Waled's own split (git-ignored)
 
 sys.path.insert(0, str(REMY))
 sys.path.insert(0, str(REPO / "Omar code"))
@@ -97,6 +101,22 @@ def extract_like_reading(nums, out, tumour_z=None):
         print(f"extracted {cid}", flush=True)
 
 
+def copy_waled(out):
+    """Waled's own test split (Waled_Kidney/Kidney_Dataset/Testing, 15 kidney slices, 16-bit, KiTS labels;
+    git-ignored, so it must be on this machine). Copied as kidney slices; the PNGs carry no pixel spacing."""
+    src = WALED_TEST
+    if not (src / "Images").is_dir():
+        print(f"skip Waled: {src} not found (his dataset is not in git; copy Kidney_Dataset there)")
+        return
+    (out / "images").mkdir(parents=True, exist_ok=True)
+    (out / "masks").mkdir(parents=True, exist_ok=True)
+    for img in sorted((src / "Images").glob("case_*.png")):
+        cid = img.stem
+        shutil.copyfile(img, out / "images" / f"{cid}_kidney_img.png")
+        shutil.copyfile(src / "Masks" / img.name, out / "masks" / f"{cid}_kidney_mask.png")
+    print(f"copied Waled's test set -> {out}", flush=True)
+
+
 def extract_omar(nums, out):
     """Omar's own extraction; its folder names (images_png, masks_png) are renamed to the app layout."""
     tmp = out / "_omar"
@@ -115,4 +135,5 @@ if __name__ == "__main__":
     write_spacing(DATA / "aslam", ASLAM_CASES)
     extract_omar(OMAR_CASES, DATA / "omar")
     write_spacing(DATA / "omar", OMAR_CASES)
-    print("Done:", ", ".join(str(DATA / s) for s in ("aslam", "omar")))
+    copy_waled(DATA / "waled")
+    print("Done:", ", ".join(str(DATA / s) for s in ("aslam", "omar", "waled")))
