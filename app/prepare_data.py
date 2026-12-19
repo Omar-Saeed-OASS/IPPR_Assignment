@@ -6,7 +6,9 @@ Build the test slices the prototype shows for each member (run once; downloads t
 Test sets (app/data/<set>/images, masks, spacing.csv)
     shared  cases 440-449  Remy and Waled   16-bit slices from Remy code/reading.py (already in the repo)
     aslam   Aslam's own test patients 509, 510, 529, 533, 543, 545, 558, 575, 576, 583
-            -> extracted the same way as Remy code/reading.py: largest tumour / kidney slice, 16-bit,
+            -> tumour slice: one per patient from his test set (aslam_tumour/splits/run8_slices.csv),
+               the largest-tumour slice of each patient, i.e. the slice his features file uses;
+               kidney slice: largest kidney area. Saved as in Remy code/reading.py: 16-bit,
                min-max rescaled, no HU window
     omar    cases 50-59 -> extracted with Omar code/extract_slices.py (Omar's own HU-free 8-bit slices)
 
@@ -28,6 +30,7 @@ DATASET = REMY / "dataset"
 DATA = APP / "data"
 
 ASLAM_CASES = [509, 510, 529, 533, 543, 545, 558, 575, 576, 583]
+ASLAM_SPLIT = REPO / "aslam_tumour" / "splits" / "run8_slices.csv"   # Aslam's slice list (test rows used)
 OMAR_CASES = list(range(50, 60))
 
 sys.path.insert(0, str(REMY))
@@ -59,8 +62,23 @@ def write_spacing(out, nums):
         w.writerows(rows)
 
 
-def extract_like_reading(nums, out):
-    """Largest-kidney and largest-tumour slice of each case, saved as in Remy code/reading.py."""
+def aslam_tumour_slices():
+    """{case number: slice index} for Aslam's test patients: the largest-tumour slice of each patient
+    among his test slices (the same slice his Phase 3 features file uses, one image per patient)."""
+    best = {}
+    with open(ASLAM_SPLIT, newline="") as f:
+        for r in csv.DictReader(f):
+            if r["split"] != "test":
+                continue
+            n, z, area = int(r["case"][5:10]), int(r["stem"].rsplit("_s", 1)[1]), float(r["tumour_mm2"])
+            if n not in best or area > best[n][1]:
+                best[n] = (z, area)
+    return {n: z for n, (z, _) in best.items()}
+
+
+def extract_like_reading(nums, out, tumour_z=None):
+    """Largest-kidney and largest-tumour slice of each case, saved as in Remy code/reading.py.
+    tumour_z: optional {case number: slice index} that sets the tumour slice instead (Aslam's set)."""
     (out / "images").mkdir(parents=True, exist_ok=True)
     (out / "masks").mkdir(parents=True, exist_ok=True)
     for n in nums:
@@ -72,6 +90,8 @@ def extract_like_reading(nums, out):
             if counts.max() == 0:
                 continue
             z = int(np.argmax(counts))
+            if kind == "tumor" and tumour_z is not None:
+                z = tumour_z[n]
             cv2.imwrite(str(out / "images" / f"{cid}_{kind}_img.png"), reading.to_uint16(np.asarray(ct.dataobj[z])))
             cv2.imwrite(str(out / "masks" / f"{cid}_{kind}_mask.png"), mask[z])
         print(f"extracted {cid}", flush=True)
@@ -91,7 +111,7 @@ def extract_omar(nums, out):
 
 if __name__ == "__main__":
     download(ASLAM_CASES + OMAR_CASES)
-    extract_like_reading(ASLAM_CASES, DATA / "aslam")
+    extract_like_reading(ASLAM_CASES, DATA / "aslam", tumour_z=aslam_tumour_slices())
     write_spacing(DATA / "aslam", ASLAM_CASES)
     extract_omar(OMAR_CASES, DATA / "omar")
     write_spacing(DATA / "omar", OMAR_CASES)

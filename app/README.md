@@ -15,7 +15,7 @@ python app/server.py
 | Student | Test cases | Slices |
 |---|---|---|
 | Remy, Waled | KiTS23 440-449 (shared set, `data/shared/`) | `Remy code/reading.py`: 16-bit, min-max, no HU window |
-| Aslam | his own test patients 509, 510, 529, 533, 543, 545, 558, 575, 576, 583 (`data/aslam/`) | same extraction as `reading.py` |
+| Aslam | his own test patients 509, 510, 529, 533, 543, 545, 558, 575, 576, 583 (`data/aslam/`); tumour slice = the largest-tumour slice of his test set (`aslam_tumour/splits/run8_slices.csv`), the slice his features file uses | same extraction as `reading.py` |
 | Omar | KiTS23 50-59 (`data/omar/`) | his own extraction, `Omar code/extract_slices.py` (8-bit, HU-free) |
 
 `prepare_data.py` downloads the CT volumes into `Remy code/dataset/` (git-ignored, about 5 GB).
@@ -26,7 +26,7 @@ Then open http://127.0.0.1:5000. The server takes about 15 s to start because it
 
 1. **Choose a case, a student and a slice.**
    - Cases: KiTS23 440-449, the shared test set.
-   - Slice: the kidney slice (largest kidney area) or the tumour slice (largest tumour area). It defaults to the slice of the student's organ.
+   - Slice: the kidney slice (largest kidney area) or the tumour slice (largest tumour area; for Aslam, the largest tumour among his test slices). It defaults to the slice of the student's organ.
 2. **Run pipeline.** The app runs that student's chosen Phase 1 method and both Phase 2 algorithms (best and second best), validates the masks, extracts features from the best mask and calls the group classifier.
 3. **Images.**
    - Original slice.
