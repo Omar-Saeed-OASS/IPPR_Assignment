@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Kidney &amp; Tumour CT Pipeline</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<header class="top">
+  <div class="wrap top-row">
+    <div>
+      <h1>Abdominal CT: Kidney &amp; Tumour Pipeline</h1>
+      <p class="sub">KiTS23 test cases 440–449 · CT036-3-3-IPPR</p>
+    </div>
+    <nav id="tabs" class="tabs"></nav>
+  </div>
+</header>
+
+<main class="wrap">
+
+  <!-- One student -->
+  <section id="view-student" hidden>
+    <div class="card intro">
+      <div class="who">
+        <h2 id="s-name"></h2>
+        <span id="s-organ" class="badge"></span>
+      </div>
+      <dl class="methods">
+        <dt>Phase 1</dt><dd id="s-phase1"></dd>
+        <dt>Best</dt><dd id="s-best"></dd>
+        <dt>Second best</dt><dd id="s-second"></dd>
+        <dt>Test images</dt><dd id="s-data"></dd>
+      </dl>
+    </div>
+
+    <div class="toolbar">
+      <label>Case <select id="s-case"></select></label>
+      <div class="seg" id="s-slice"></div>
+      <span id="s-status" class="status"></span>
+    </div>
+
+    <div id="s-message" class="message" hidden></div>
+
+    <div id="s-grid" class="grid">
+      <figure class="tile"><div class="img" data-img="original"></div><figcaption>1 · Original image</figcaption></figure>
+      <figure class="tile"><div class="img" data-img="best"></div><figcaption>2 · Best segmentation<small data-cap="best"></small></figcaption></figure>
+      <figure class="tile"><div class="img" data-img="second"></div><figcaption>3 · Second-best segmentation<small data-cap="second"></small></figcaption></figure>
+      <figure class="tile"><div class="img" data-img="gt"></div><figcaption>4 · Ground-truth mask<small data-cap="gt"></small></figcaption></figure>
+      <figure class="tile"><div class="img" data-img="overlay_best"></div><figcaption>5 · Overlay, best<b data-dice="best"></b></figcaption></figure>
+      <figure class="tile"><div class="img" data-img="overlay_second"></div><figcaption>6 · Overlay, second best<b data-dice="second"></b></figcaption></figure>
+    </div>
+    <p class="legend"><i class="red"></i>Predicted <i class="green"></i>Ground truth</p>
+
+    <div class="cols">
+      <div class="card">
+        <h3>Mask validation</h3>
+        <table id="s-metrics"></table>
+      </div>
+      <div class="card">
+        <h3>Classification</h3>
+        <div id="s-class"></div>
+        <details>
+          <summary>Extracted features (10)</summary>
+          <table id="s-features" class="kv"></table>
+        </details>
+      </div>
+    </div>
+  </section>
+
+  <!-- All organs -->
+  <section id="view-all" hidden>
+    <div class="card intro">
+      <div class="who"><h2>All organs</h2></div>
+      <p class="muted">The kidney and the tumour on one slice, each from its student's best algorithm.
+        The slice comes from the tumour student's test set.</p>
+    </div>
+    <div class="toolbar">
+      <label>Case <select id="a-case"></select></label>
+      <div class="seg" id="a-slice"></div>
+      <label>Kidney <select id="a-kidney"></select></label>
+      <label>Tumour <select id="a-tumour"></select></label>
+      <span id="a-status" class="status"></span>
+    </div>
+    <div class="cols wide-left">
+      <figure class="tile"><div class="img" id="a-img"></div><figcaption>All organs overlay</figcaption></figure>
+      <div class="card">
+        <h3>Dice per organ</h3>
+        <table id="a-table"></table>
+        <p class="legend"><i class="red"></i>Predicted <i class="green"></i>Ground truth</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- Classifier -->
+  <section id="view-clf" hidden>
+    <div class="card intro">
+      <div class="who"><h2>Group classifier</h2></div>
+      <p class="muted" id="c-desc"></p>
+    </div>
+    <div id="c-kpis" class="kpis"></div>
+    <div class="cols">
+      <div class="card"><h3>Confusion matrix (held-out test)</h3><table id="c-cm" class="cm"></table></div>
+      <div class="card"><h3>Per class (held-out test)</h3><table id="c-per"></table></div>
+    </div>
+    <div class="card"><h3>Model comparison (5-fold CV)</h3><table id="c-cmp"></table></div>
+  </section>
+</main>
+
+<div id="zoom" class="zoom" hidden><img alt=""></div>
+<script src="/static/app.js"></script>
+</body>
+</html>

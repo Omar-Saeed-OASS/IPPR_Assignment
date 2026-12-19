@@ -1,0 +1,17 @@
+/data/
+/outputs/
+/Kidney_Dataset/
+/Phase1_Results/
+/Phase2_Results/
+*.zip
+*.png
+*.nii
+*.nii.gz
+*.dcm
+*.csv
+__pycache__/
+*.py[cod]
+.ipynb_checkpoints/
+.venv/
+.vscode/
+.env

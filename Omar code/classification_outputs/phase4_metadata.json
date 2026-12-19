@@ -1,0 +1,25 @@
+{
+  "best_model_name": "RBF SVM",
+  "feature_columns": [
+    "intensity_mean",
+    "intensity_variance",
+    "intensity_skewness",
+    "area_ratio",
+    "circularity",
+    "solidity",
+    "glcm_contrast",
+    "glcm_homogeneity",
+    "glcm_energy",
+    "glcm_correlation"
+  ],
+  "class_names": {
+    "0": "Healthy Kidney",
+    "1": "Renal Tumor",
+    "2": "Unknown / Non-Kidney"
+  },
+  "best_params": {
+    "classifier__C": "10.0",
+    "classifier__gamma": "0.1",
+    "scaler": "RobustScaler()"
+  }
+}

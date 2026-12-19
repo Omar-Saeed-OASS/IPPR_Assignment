@@ -1,0 +1,16 @@
+# Python caches
+__pycache__/
+*.py[cod]
+.ipynb_checkpoints/
+.venv/
+
+# Local datasets and regenerated outputs of each member (not part of the submission)
+*.nii.gz
+Remy code/dataset/
+Remy code/extracted_2d_slices_new/
+Remy code/phase*_output/
+aslam_tumour/outputs_tumour_run8/
+extracted_slices/
+extracted_unknown_slices/
+Omar code/dataset_new/
+Omar code/extracted_slices/
