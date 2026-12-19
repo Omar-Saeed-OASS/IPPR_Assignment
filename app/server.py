@@ -7,9 +7,10 @@ JavaScript front end in static/.
     python app/server.py          then open http://127.0.0.1:5000
 
 API (JSON)
-    GET  /api/meta       cases, slices, students and their methods, fixed classifier evaluation
-    POST /api/run        {case, student, slice}            one student's pipeline on one slice
-    POST /api/combined   {case, slice, kidney, tumour}     all-organ overlay from two students
+    GET  /api/meta       students (methods, test set, cases), fixed classifier evaluation
+    POST /api/run        {case, student, slice}            one student's pipeline on a slice of their test set
+    POST /api/combined   {case, slice, kidney, tumour}     all-organ overlay on a slice of the tumour
+                                                           student's test set
 """
 
 import sys
@@ -76,7 +77,6 @@ def body(*keys):
 @app.get("/api/meta")
 def meta():
     return jsonify(core.json_safe({
-        "cases": core.CASES,
         "slices": [{"key": k, "label": v} for k, v in core.SLICES.items()],
         "students": [core.member_info(m) for m in MEMBERS.values()],
         "classifier": core.classifier_report(),
@@ -87,10 +87,10 @@ def meta():
 def run():
     data = body("case", "student", "slice")
     case, kind, key = data["case"], data["slice"], data["student"]
-    core.check_request(case, kind, key)
+    core.check_request(MEMBERS[key].DATASET if key in MEMBERS else "", case, kind, key)
     m = MEMBERS[key]
-    r = core.run_member(key, case, kind)
-    base = core.display_image(case, kind)
+    r = core.run_member(key, m.DATASET, case, kind)
+    base = core.display_image(m.DATASET, case, kind)
     gt = r["gt"]
 
     def overlay(mask):
@@ -122,18 +122,21 @@ def combined():
     """All organs in one view: a kidney student's and a tumour student's best masks on the same slice."""
     data = body("case", "slice", "kidney", "tumour")
     case, kind = data["case"], data["slice"]
+    if data["tumour"] not in MEMBERS:
+        raise ValueError(f"Unknown student {data['tumour']!r}")
+    dataset = MEMBERS[data["tumour"]].DATASET          # the slice comes from the tumour student's test set
     pairs, rows = [], []
     for organ in ("kidney", "tumour"):
         key = data[organ]
-        core.check_request(case, kind, key)
+        core.check_request(dataset, case, kind, key)
         m = MEMBERS[key]
         if m.ORGAN != organ:
             raise ValueError(f"{m.NAME} works on the {m.ORGAN}, not the {organ}")
-        r = core.run_member(key, case, kind)
+        r = core.run_member(key, dataset, case, kind)
         pairs.append((r["best"], r["gt"]))
         rows.append({"organ": organ, "student": m.NAME, "algorithm": m.BEST, "error": r["error"],
                      **(r["metrics_best"] or {})})
-    image = core.overlay(core.display_image(case, kind), pairs)
+    image = core.overlay(core.display_image(dataset, case, kind), pairs)
     return jsonify(core.json_safe({"image": core.png(image), "rows": rows}))
 
 

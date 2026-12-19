@@ -51,6 +51,7 @@ select { padding: 7px 10px; font: inherit; color: var(--ink); border: 1px solid 
 .seg button { border: 0; background: none; padding: 7px 14px; font: inherit; cursor: pointer; color: var(--ink); }
 .seg button + button { border-left: 1px solid #d1d5db; }
 .seg button.on { background: var(--accent); color: #fff; }
+.seg button:disabled { color: #b8bec8; cursor: not-allowed; }
 .status { color: var(--muted); font-size: 13px; }
 .status.busy::before { content: ""; display: inline-block; width: 12px; height: 12px; margin-right: 8px; vertical-align: -1px;
   border: 2px solid #c7d2fe; border-top-color: var(--accent); border-radius: 50%; animation: spin .8s linear infinite; }

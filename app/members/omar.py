@@ -9,7 +9,9 @@ KEY = "omar"
 NAME = "Omar"
 ORGAN = "kidney"
 TRUE_LABEL = 0
-PHASE1 = ("Body P2-P98 percentile normalisation → adaptive local noise reduction (5 × 5) → "
+DATASET = "omar"                 # test set in app/data/omar/
+DATASET_NOTE = "KiTS23 cases 50-59, slices from Omar's own extraction (Omar code/extract_slices.py, 8-bit HU-free)"
+PHASE1 = ("HU-free body P2-P98 normalisation (at slice extraction) → adaptive local noise reduction (5 × 5) → "
           "CLAHE (clip 1, 3 × 3 tiles) → Butterworth low-pass (D0 = 100, n = 2)")
 BEST = "Marker-controlled watershed (Scharr gradient)"
 SECOND = None            # Omar's code has one segmentation algorithm only

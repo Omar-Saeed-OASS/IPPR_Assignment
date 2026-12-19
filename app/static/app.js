@@ -5,7 +5,7 @@
 
 const $ = (id) => document.getElementById(id);
 let META = null;
-const state = { case: null, slice: {} };      // case is shared by every view; slice is per view
+const state = { case: {}, slice: {} };        // chosen case and slice, per view (each student has their own test set)
 let runId = 0;                                // ignore responses of runs that were superseded
 
 const FEATURES = ["intensity_mean", "intensity_variance", "intensity_skewness", "area_ratio", "circularity",
@@ -33,9 +33,10 @@ function fillSelect(sel, items, value) {
   if (value !== undefined) sel.value = value;
 }
 
-function segmented(container, value, onPick) {
-  container.innerHTML = META.slices.map((s) =>
-    `<button type="button" data-v="${s.key}" class="${s.key === value ? "on" : ""}">${SLICE_NAME[s.key]}</button>`).join("");
+function segmented(container, value, onPick, available = ["kidney", "tumor"]) {
+  container.innerHTML = Object.keys(SLICE_NAME).reverse().map((k) =>
+    `<button type="button" data-v="${k}" class="${k === value ? "on" : ""}" ${available.includes(k) ? "" :
+      'disabled title="This case has no separate slice of this kind"'}>${SLICE_NAME[k]}</button>`).join("");
   container.onclick = (e) => {
     const b = e.target.closest("button");
     if (!b || b.classList.contains("on")) return;
@@ -88,9 +89,21 @@ function showStudent(key) {
   $("s-phase1").textContent = s.phase1;
   $("s-best").textContent = s.best;
   $("s-second").textContent = s.second || "Not provided (one segmentation algorithm only)";
-  $("s-case").value = state.case;
-  segmented($("s-slice"), state.slice[key] || s.default_slice, (v) => { state.slice[key] = v; runStudent(); });
+  $("s-data").textContent = s.dataset_note;
+  if (!state.case[key]) state.case[key] = s.cases[0]?.case;
+  fillSelect($("s-case"), s.cases.map((c) => ({ value: c.case, label: caseName(c.case) })), state.case[key]);
+  studentSlices();
   runStudent();
+}
+
+// Slice buttons: only the slices this case has (Omar's extraction skips a tumour slice equal to the kidney slice)
+function studentSlices() {
+  const key = current, s = student(key);
+  const available = s.cases.find((c) => c.case === state.case[key])?.slices || [];
+  let kind = state.slice[key] || s.default_slice;
+  if (!available.includes(kind)) kind = available[0];
+  state.slice[key] = kind;
+  segmented($("s-slice"), kind, (v) => { state.slice[key] = v; runStudent(); }, available);
 }
 
 async function runStudent() {
@@ -102,7 +115,7 @@ async function runStudent() {
   $("s-status").textContent = `Running ${s.name}'s pipeline…`;
   $("s-message").hidden = true;
   try {
-    const r = await api("/api/run", { case: state.case, student: key, slice: kind });
+    const r = await api("/api/run", { case: state.case[key], student: key, slice: kind });
     if (id !== runId) return;
     renderStudent(r);
     $("s-status").className = "status";
@@ -176,9 +189,14 @@ function renderStudent(r) {
 }
 
 // ------------------------------------------------------------------ all organs view
+// The slice comes from the tumour student's test set; the kidney student's pipeline runs on that same slice.
 function showAll() {
-  $("a-case").value = state.case;
-  segmented($("a-slice"), state.slice.all || "tumor", (v) => { state.slice.all = v; runAll(); });
+  const t = student($("a-tumour").value);
+  if (!t.cases.some((c) => c.case === state.case.all)) state.case.all = t.cases[0]?.case;
+  fillSelect($("a-case"), t.cases.map((c) => ({ value: c.case, label: caseName(c.case) })), state.case.all);
+  const available = t.cases.find((c) => c.case === state.case.all)?.slices || [];
+  if (!available.includes(state.slice.all)) state.slice.all = available.includes("tumor") ? "tumor" : available[0];
+  segmented($("a-slice"), state.slice.all, (v) => { state.slice.all = v; runAll(); }, available);
   runAll();
 }
 
@@ -187,7 +205,7 @@ async function runAll() {
   $("a-status").className = "status busy";
   $("a-status").textContent = "Running…";
   try {
-    const r = await api("/api/combined", { case: state.case, slice: state.slice.all || "tumor",
+    const r = await api("/api/combined", { case: state.case.all, slice: state.slice.all,
                                            kidney: $("a-kidney").value, tumour: $("a-tumour").value });
     if (id !== runId) return;
     setImage($("a-img"), r.image, "All organs", "");
@@ -238,21 +256,17 @@ function renderClassifier(c) {
 // ------------------------------------------------------------------ start
 async function init() {
   META = await api("/api/meta");
-  state.case = META.cases[0];
   $("tabs").innerHTML = META.students.map((s) =>
       `<a href="#${s.key}">${esc(s.name)} <small>${s.organ}</small></a>`).join("") +
     `<span class="sep"></span><a href="#all">All organs</a><a href="#classifier">Classifier</a>`;
 
-  const cases = META.cases.map((c) => ({ value: c, label: caseName(c) }));
-  fillSelect($("s-case"), cases, state.case);
-  fillSelect($("a-case"), cases, state.case);
   fillSelect($("a-kidney"), META.students.filter((s) => s.organ === "kidney").map((s) => ({ value: s.key, label: s.name })));
   fillSelect($("a-tumour"), META.students.filter((s) => s.organ === "tumour").map((s) => ({ value: s.key, label: s.name })));
 
-  $("s-case").onchange = (e) => { state.case = e.target.value; runStudent(); };
-  $("a-case").onchange = (e) => { state.case = e.target.value; runAll(); };
+  $("s-case").onchange = (e) => { state.case[current] = e.target.value; studentSlices(); runStudent(); };
+  $("a-case").onchange = (e) => { state.case.all = e.target.value; showAll(); };
   $("a-kidney").onchange = runAll;
-  $("a-tumour").onchange = runAll;
+  $("a-tumour").onchange = showAll;           // a different tumour student has a different test set
 
   renderClassifier(META.classifier);
   window.addEventListener("hashchange", route);

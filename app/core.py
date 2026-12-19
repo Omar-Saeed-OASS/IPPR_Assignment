@@ -2,10 +2,11 @@
 Shared prototype logic, done once for every member: loading the test slices, building the ground truth,
 mask validation (Dice, IoU, precision, recall), contour overlays and the group classifier.
 
-Test set (shared by all members): KiTS23 cases 440-449, two slices per case from Remy code/reading.py
-    data/images/<case>_{kidney,tumor}_img.png   16-bit slice, min-max rescaled, no HU window
-    data/masks/<case>_{kidney,tumor}_mask.png   labels 0 background, 1 kidney, 2 tumour, 3 cyst
-    data/spacing.csv                            pixel spacing (mm) from each case's NIfTI header
+Test sets (each member module names its set in DATASET; built by prepare_data.py)
+    data/<set>/images/<case>_{kidney,tumor}_img.png   slice image (16-bit from reading.py, or Omar's 8-bit)
+    data/<set>/masks/<case>_{kidney,tumor}_mask.png   labels 0 background, 1 kidney, 2 tumour, 3 cyst
+    data/<set>/spacing.csv                            pixel spacing (mm) from each case's NIfTI header
+    sets: shared (cases 440-449: Remy, Waled), aslam (Aslam's test patients), omar (cases 50-59)
 """
 
 import base64
@@ -24,7 +25,6 @@ from members import MEMBERS, MemberError
 
 APP_DIR = Path(__file__).resolve().parent
 DATA = APP_DIR / "data"
-CASES = [f"case_{n:05d}" for n in range(440, 450)]
 SLICES = {"kidney": "Kidney slice (largest kidney area)", "tumor": "Tumour slice (largest tumour area)"}
 ORGAN_SLICE = {"kidney": "kidney", "tumour": "tumor"}
 
@@ -32,41 +32,55 @@ RED, GREEN = (255, 0, 0), (0, 255, 0)          # RGB: predicted contour red, gro
 CONTOUR_PX = 2
 
 _lock = threading.Lock()      # pipelines run one at a time (CPU bound; keeps the cache consistent)
-_cache = {}                   # (member, case, slice) -> run result
+_cache = {}                   # (member, set, case, slice) -> run result
 
 
 # ---------------------------------------------------------------------------
 # Data
 # ---------------------------------------------------------------------------
-def check_request(case, kind, member=None):
-    if case not in CASES:
+def dataset_cases(dataset):
+    """Cases of a test set = every case with at least one slice image on disk."""
+    folder = DATA / dataset / "images"
+    return sorted({p.name[:10] for p in folder.glob("case_*_img.png")}) if folder.is_dir() else []
+
+
+def dataset_slices(dataset, case):
+    return [k for k in SLICES if (DATA / dataset / "images" / f"{case}_{k}_img.png").exists()]
+
+
+def check_request(dataset, case, kind, member=None):
+    if member is not None and member not in MEMBERS:
+        raise ValueError(f"Unknown student {member!r}")
+    if case not in dataset_cases(dataset):
         raise ValueError(f"Unknown case {case!r}")
     if kind not in SLICES:
         raise ValueError(f"Unknown slice {kind!r}")
-    if member is not None and member not in MEMBERS:
-        raise ValueError(f"Unknown student {member!r}")
+    if kind not in dataset_slices(dataset, case):
+        other = dataset_slices(dataset, case)
+        raise ValueError(f"{case} has no separate {SLICES[kind].split(' (')[0].lower()}"
+                         + (f"; use the {other[0]} slice" if other else ""))
 
 
 @lru_cache(maxsize=None)
-def load_slice(case, kind):
-    raw = cv2.imread(str(DATA / "images" / f"{case}_{kind}_img.png"), cv2.IMREAD_UNCHANGED)
-    labels = cv2.imread(str(DATA / "masks" / f"{case}_{kind}_mask.png"), cv2.IMREAD_UNCHANGED)
+def load_slice(dataset, case, kind):
+    raw = cv2.imread(str(DATA / dataset / "images" / f"{case}_{kind}_img.png"), cv2.IMREAD_UNCHANGED)
+    labels = cv2.imread(str(DATA / dataset / "masks" / f"{case}_{kind}_mask.png"), cv2.IMREAD_UNCHANGED)
     if raw is None or labels is None:
-        raise FileNotFoundError(f"Missing slice files for {case} ({kind})")
+        raise FileNotFoundError(f"Missing slice files for {case} ({kind}) in data/{dataset}")
     return raw, labels
 
 
 @lru_cache(maxsize=None)
-def pixel_spacing():
-    with open(DATA / "spacing.csv", newline="") as f:
+def pixel_spacing(dataset):
+    with open(DATA / dataset / "spacing.csv", newline="") as f:
         return {r["case_id"]: float(r["pixel_mm"]) for r in csv.DictReader(f)}
 
 
 @lru_cache(maxsize=None)
-def display_image(case, kind):
+def display_image(dataset, case, kind):
     """The original slice for display only: a linear stretch between the P1 and P99 of the body pixels
     (Otsu body mask), so soft tissue is visible. No pipeline uses this image."""
-    raw, _ = load_slice(case, kind)
+    raw, _ = load_slice(dataset, case, kind)
     f = raw.astype(np.float64)
     valid = f > f.min()
     scaled = cv2.normalize(f, None, 0, 255, cv2.NORM_MINMAX).astype(np.uint8)
@@ -122,19 +136,19 @@ def png(img):
 # ---------------------------------------------------------------------------
 # Running a member
 # ---------------------------------------------------------------------------
-def run_member(member, case, kind):
+def run_member(member, dataset, case, kind):
     """Run one member's frozen pipeline on one slice (cached). Returns masks, ground truth and metrics."""
-    key = (member, case, kind)
+    key = (member, dataset, case, kind)
     with _lock:
         if key in _cache:
             return _cache[key]
         m = MEMBERS[member]
-        raw, labels = load_slice(case, kind)
+        raw, labels = load_slice(dataset, case, kind)
         gt = m.ground_truth(labels)
         gt = gt if gt.any() else None
         t0 = time.perf_counter()
         try:
-            out = m.run(raw, gt, pixel_spacing()[case])
+            out = m.run(raw, gt, pixel_spacing(dataset)[case])
             error = None
         except MemberError as exc:
             out, error = {"enhanced": None, "best": None, "second": None, "features": None}, str(exc)
@@ -148,7 +162,9 @@ def run_member(member, case, kind):
 def member_info(m):
     return {"key": m.KEY, "name": m.NAME, "organ": m.ORGAN, "true_label": m.TRUE_LABEL,
             "phase1": m.PHASE1, "best": m.BEST, "second": m.SECOND, "gt_rule": m.GT_RULE,
-            "note": m.NOTE, "default_slice": ORGAN_SLICE[m.ORGAN]}
+            "note": m.NOTE, "default_slice": ORGAN_SLICE[m.ORGAN], "dataset": m.DATASET,
+            "dataset_note": m.DATASET_NOTE,
+            "cases": [{"case": c, "slices": dataset_slices(m.DATASET, c)} for c in dataset_cases(m.DATASET)]}
 
 
 # ---------------------------------------------------------------------------

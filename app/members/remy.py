@@ -18,6 +18,8 @@ KEY = "remy"
 NAME = "Remy"
 ORGAN = "tumour"
 TRUE_LABEL = 1
+DATASET = "shared"                 # test set in app/data/shared/
+DATASET_NOTE = "KiTS23 cases 440-449 (shared test set), slices from Remy code/reading.py"
 PHASE1 = "Body P2-P98 percentile normalisation + bilateral filter (d = 9, σr = 30, σs = 5)"
 BEST = "Marker-controlled watershed (T = 65)"
 SECOND = "Multi-Otsu thresholding (K = 4)"
